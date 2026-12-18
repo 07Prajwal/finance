@@ -1,5 +1,5 @@
 import { allowLocalMode, config, isRemoteConfigured } from "./config.js";
-import * as Finance from "./finance.js?v=24";
+import * as Finance from "./finance.js?v=25";
 import { SEED_EXPENSES, SEED_PORTFOLIO } from "./seed.js";
 
 const SESSION_KEY = "finance.session.v1";
@@ -72,6 +72,10 @@ function xirrText(rate) {
   if (rate > 10) return "> +1,000%";
   if (rate < -0.999) return "< -99.9%";
   return pct(rate);
+}
+/** Total return on money put in: profit divided by what was spent. Not annualised. */
+function totalReturnText(profit, spent) {
+  return spent > 0 ? pct(profit / spent) : "—";
 }
 function todayISO() {
   const n = new Date();
@@ -1061,7 +1065,7 @@ function renderPortfolio() {
     $("pf-head").innerHTML = `<tr>
       <th>Holding</th><th>Platform</th><th>Bought</th><th>Sold</th>
       <th class="num">${unit}</th><th class="num">Buy avg</th><th class="num">Sell avg</th>
-      <th class="num">Spent</th><th class="num">Got</th><th class="num">P/L</th><th class="num">XIRR</th>
+      <th class="num">Spent</th><th class="num">Got</th><th class="num">Profit</th><th class="num">Return</th><th class="num">XIRR / yr</th>
     </tr>`;
     $("pf-rows").innerHTML = soldRows.length ? soldRows.map((r) => `
       <tr class="sold-row ${r.realised < 0 ? "loss" : ""}" data-sold-id="${esc(r.id)}" tabindex="0">
@@ -1075,8 +1079,9 @@ function renderPortfolio() {
         <td class="num">${rupee(r.spent, 2)}</td>
         <td class="num">${rupee(r.got, 2)}</td>
         <td class="num ${r.realised >= 0 ? "gain" : "loss"}">${rupee(r.realised, 2)}</td>
+        <td class="num ${r.realised >= 0 ? "gain" : "loss"}">${totalReturnText(r.realised, r.spent)}</td>
         <td class="num ${r.xirr == null ? "" : r.xirr >= 0 ? "gain" : "loss"}" title="Annualised over ${r.holdDays} day${r.holdDays === 1 ? "" : "s"}">${xirrText(r.xirr)}</td>
-      </tr>`).join("") : `<tr><td colspan="11" class="tiny">No sold holdings in this list.</td></tr>`;
+      </tr>`).join("") : `<tr><td colspan="12" class="tiny">No sold holdings in this list.</td></tr>`;
     const soldXirr = Finance.tradeXirr(soldRows.flatMap((r) => r.trades));
     const soldQty = soldRows.reduce((s, r) => s + (Number(r.qty) || 0), 0);
     const soldSpent = soldRows.reduce((s, r) => s + (Number(r.spent) || 0), 0);
@@ -1088,6 +1093,7 @@ function renderPortfolio() {
       <td class="num">${rupee(soldSpent, 2)}</td>
       <td class="num">${rupee(soldGot, 2)}</td>
       <td class="num ${soldPl >= 0 ? "gain" : "loss"}">${rupee(soldPl, 2)}</td>
+      <td class="num ${soldPl >= 0 ? "gain" : "loss"}">${totalReturnText(soldPl, soldSpent)}</td>
       <td class="num ${soldXirr == null ? "" : soldXirr >= 0 ? "gain" : "loss"}">${xirrText(soldXirr)}</td>
     </tr>` : "";
     return;
@@ -1164,7 +1170,8 @@ function openSoldDetail(id) {
       <div><span>Spent</span><strong>${rupee(row.spent, 2)}</strong></div>
       <div><span>Got</span><strong>${rupee(row.got, 2)}</strong></div>
       <div><span>Realised P/L</span><strong class="${row.realised >= 0 ? "gain" : "loss"}">${rupee(row.realised, 2)}</strong></div>
-      <div><span>XIRR (annualised over ${row.holdDays} day${row.holdDays === 1 ? "" : "s"})</span><strong>${xirrText(row.xirr)}</strong></div>
+      <div><span>Total return</span><strong class="${row.realised >= 0 ? "gain" : "loss"}">${totalReturnText(row.realised, row.spent)}</strong></div>
+      <div><span>XIRR per year (held ${row.holdDays} day${row.holdDays === 1 ? "" : "s"})</span><strong>${xirrText(row.xirr)}</strong></div>
     </div>
     <div style="overflow:auto;margin-top:16px">
       <table>
