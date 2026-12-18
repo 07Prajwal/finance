@@ -412,9 +412,8 @@ export function soldPositionSummaries(holdings, trades) {
       spent,
       got,
       realised: replay.realised,
-      xirr: holdingHoldDays({ ...h, shares: 0 }, rows) >= XIRR_MIN_HOLD_DAYS
-        ? xirrRate(tradeCashflows(rows))
-        : null,
+      holdDays: holdingHoldDays({ ...h, shares: 0 }, rows),
+      xirr: tradeXirr(rows),
       gain: replay.realised,
       cost: spent,
       market: got,
@@ -482,26 +481,32 @@ export function xirr(cashflows, guess = 0.1) {
   }
   if (Number.isFinite(rate) && Math.abs(npv(rate)) < 1e-6) return { ok: true, rate };
 
-  let lo = -0.9999;
-  let hi = 10;
-  let nLo = npv(lo);
-  let nHi = npv(hi);
+  // Bisect on ln(1 + rate) so very short holds (huge annualised rates) still resolve.
+  const toRate = (x) => Math.exp(x) - 1;
+  let lo = Math.log(1 - 0.9999);
+  let hi = 60;
+  let nLo = npv(toRate(lo));
+  const nHi = npv(toRate(hi));
   if (!Number.isFinite(nLo) || !Number.isFinite(nHi) || nLo * nHi > 0) return { ok: false };
-  for (let i = 0; i < 80; i += 1) {
+  for (let i = 0; i < 200; i += 1) {
     const mid = (lo + hi) / 2;
-    const nMid = npv(mid);
+    const nMid = npv(toRate(mid));
     if (!Number.isFinite(nMid)) return { ok: false };
-    if (Math.abs(nMid) < 1e-8) return { ok: true, rate: mid };
+    if (Math.abs(nMid) < 1e-8) return { ok: true, rate: toRate(mid) };
     if (nLo * nMid <= 0) {
       hi = mid;
-      nHi = nMid;
     } else {
       lo = mid;
       nLo = nMid;
     }
   }
-  const mid = (lo + hi) / 2;
-  return Number.isFinite(mid) ? { ok: true, rate: mid } : { ok: false };
+  const rate2 = toRate((lo + hi) / 2);
+  return Number.isFinite(rate2) ? { ok: true, rate: rate2 } : { ok: false };
+}
+
+/** XIRR of a closed position's own buys and sells (no terminal value). Null when it cannot be computed. */
+export function tradeXirr(trades) {
+  return xirrRate(tradeCashflows(trades));
 }
 
 export const XIRR_MIN_HOLD_DAYS = 365;

@@ -66,6 +66,13 @@ function esc(s) {
 function rupee(n, d = 0) { return Finance.formatInr(n, d); }
 function pct(n) { const v = (n || 0) * 100; return `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`; }
 function cls(n) { return n >= 0 ? "up" : "down"; }
+/** XIRR for sold positions. A hold of a few days annualises to a huge number, so cap the display. */
+function xirrText(rate) {
+  if (rate == null || !Number.isFinite(rate)) return "—";
+  if (rate > 10) return "> +1,000%";
+  if (rate < -0.999) return "< -99.9%";
+  return pct(rate);
+}
 function todayISO() {
   const n = new Date();
   return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
@@ -1047,7 +1054,7 @@ function renderPortfolio() {
   const note = $("pf-table-note");
   if (note) {
     note.textContent = pfShowSold
-      ? "Fully sold names only. Tap a row for every buy and sell. Realised P/L above also includes booked profit on holdings you still hold."
+      ? "Fully sold names only. Tap a row for every buy and sell. XIRR uses each buy and sell date, so a hold of a few days annualises to a very large number. Realised P/L above also includes booked profit on holdings you still hold."
       : "XIRR skips lots held under a year, so a short spike is not annualized. Today's value is the last cash flow.";
   }
   if (pfShowSold) {
@@ -1068,8 +1075,9 @@ function renderPortfolio() {
         <td class="num">${rupee(r.spent, 2)}</td>
         <td class="num">${rupee(r.got, 2)}</td>
         <td class="num ${r.realised >= 0 ? "gain" : "loss"}">${rupee(r.realised, 2)}</td>
-        <td class="num ${r.xirr == null ? "" : r.xirr >= 0 ? "gain" : "loss"}">${r.xirr == null ? "—" : pct(r.xirr)}</td>
+        <td class="num ${r.xirr == null ? "" : r.xirr >= 0 ? "gain" : "loss"}" title="Annualised over ${r.holdDays} day${r.holdDays === 1 ? "" : "s"}">${xirrText(r.xirr)}</td>
       </tr>`).join("") : `<tr><td colspan="11" class="tiny">No sold holdings in this list.</td></tr>`;
+    const soldXirr = Finance.tradeXirr(soldRows.flatMap((r) => r.trades));
     const soldQty = soldRows.reduce((s, r) => s + (Number(r.qty) || 0), 0);
     const soldSpent = soldRows.reduce((s, r) => s + (Number(r.spent) || 0), 0);
     const soldGot = soldRows.reduce((s, r) => s + (Number(r.got) || 0), 0);
@@ -1080,7 +1088,7 @@ function renderPortfolio() {
       <td class="num">${rupee(soldSpent, 2)}</td>
       <td class="num">${rupee(soldGot, 2)}</td>
       <td class="num ${soldPl >= 0 ? "gain" : "loss"}">${rupee(soldPl, 2)}</td>
-      <td></td>
+      <td class="num ${soldXirr == null ? "" : soldXirr >= 0 ? "gain" : "loss"}">${xirrText(soldXirr)}</td>
     </tr>` : "";
     return;
   }
@@ -1156,7 +1164,7 @@ function openSoldDetail(id) {
       <div><span>Spent</span><strong>${rupee(row.spent, 2)}</strong></div>
       <div><span>Got</span><strong>${rupee(row.got, 2)}</strong></div>
       <div><span>Realised P/L</span><strong class="${row.realised >= 0 ? "gain" : "loss"}">${rupee(row.realised, 2)}</strong></div>
-      <div><span>XIRR</span><strong>${row.xirr == null ? "—" : pct(row.xirr)}</strong></div>
+      <div><span>XIRR (annualised over ${row.holdDays} day${row.holdDays === 1 ? "" : "s"})</span><strong>${xirrText(row.xirr)}</strong></div>
     </div>
     <div style="overflow:auto;margin-top:16px">
       <table>

@@ -46,6 +46,7 @@ import {
   overviewBuckets,
   INCOME_SINCE,
   xirr,
+  tradeXirr,
   yearlyByMonth,
 } from "./finance.js";
 
@@ -495,7 +496,29 @@ describe("XIRR", () => {
     close(rows[0].realised, 7387.45, 0.02);
     assert.equal(rows[0].firstBuy, "2024-10-24");
     assert.equal(rows[0].lastSell, "2024-10-28");
-    assert.equal(rows[0].xirr, null);
+    assert.equal(rows[0].holdDays, 4);
+    assert.equal(typeof rows[0].xirr, "number");
+    assert.ok(rows[0].xirr > 10);
+  });
+  it("sold summaries report XIRR for holds over a year and for losses", () => {
+    const rows = soldPositionSummaries(
+      [
+        { id: "win", name: "Win", symbol: "W", shares: 0 },
+        { id: "lose", name: "Lose", symbol: "L", shares: 0 },
+      ],
+      [
+        { holding_id: "win", side: "buy", qty: 1, date: "2024-01-01", cost_inr: 100 },
+        { holding_id: "win", side: "sell", qty: 1, date: "2025-01-01", proceeds_inr: 110 },
+        { holding_id: "lose", side: "buy", qty: 1, date: "2024-01-01", cost_inr: 100 },
+        { holding_id: "lose", side: "sell", qty: 1, date: "2024-07-01", proceeds_inr: 90 },
+      ]
+    );
+    const win = rows.find((r) => r.id === "win");
+    const lose = rows.find((r) => r.id === "lose");
+    close(win.xirr, Math.pow(1.1, 365 / 366) - 1, 1e-4);
+    assert.ok(lose.xirr < 0 && lose.xirr > -1);
+    assert.equal(typeof tradeXirr([...win.trades, ...lose.trades]), "number");
+    assert.equal(tradeXirr([{ side: "buy", date: "2024-01-01", cost_inr: 100 }]), null);
   });
   it("open holding trade dates list buy and sell ISO dates", () => {
     const dates = holdingTradeDates("keep", [
