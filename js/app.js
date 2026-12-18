@@ -687,9 +687,7 @@ function metricHTML(items) {
     <div class="metric">
       <div class="label">${esc(m.label)}</div>
       <div class="value">${m.value}</div>
-      ${m.corner
-        ? `<div class="metric-foot"><span class="delta ${m.tone || ""}">${m.delta || ""}</span><span class="corner ${m.cornerTone || ""}">${m.corner}</span></div>`
-        : (m.delta ? `<div class="delta ${m.tone || ""}">${m.delta}</div>` : "")}
+      ${m.delta ? `<div class="delta ${m.tone || ""} ${m.small ? "sm" : ""}">${m.delta}</div>` : ""}
     </div>`).join("");
 }
 
@@ -1010,8 +1008,8 @@ function renderPortfolio() {
   $("pf-metrics").innerHTML = metricHTML([
     { label: "Current value", value: rupee(current), delta: `Day ${rupee(p.total.day)} · ${pct(p.total.market ? p.total.day / (p.total.market - p.total.day) : 0)}`, tone: cls(p.total.day) },
     { label: "Invested", value: rupee(investedAll), delta: `Stocks ${rupee(p.total.cost)} · FD ${rupee(fd.cost)}` },
-    { label: "Unrealised P/L", value: rupee(gainAll), corner: pct(investedAll ? gainAll / investedAll : 0), cornerTone: cls(gainAll) },
-    { label: "Realised P/L", value: rupee(p.realised, 2), corner: p.realisedPct == null ? "" : pct(p.realisedPct), cornerTone: cls(p.realised) },
+    { label: "Unrealised P/L", value: rupee(gainAll), delta: pct(investedAll ? gainAll / investedAll : 0), tone: cls(gainAll), small: true },
+    { label: "Realised P/L", value: rupee(p.realised, 2), delta: p.realisedPct == null ? "" : pct(p.realisedPct), tone: cls(p.realised), small: true },
     { label: "XIRR", value: p.total.xirr == null ? "—" : pct(p.total.xirr), delta: p.total.xirr == null ? "Needs 1 year of history" : "Stocks and funds held 1 year+" },
   ]);
   doughnut("alloc-chart", ["Indian stocks", "Mutual funds", "Foreign stocks", "Fixed deposits"], [p.i.market, p.m.market, p.f.market, fd.market]);
