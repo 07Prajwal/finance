@@ -47,6 +47,7 @@ import {
   INCOME_SINCE,
   xirr,
   tradeXirr,
+  realisedBreakdown,
   yearlyByMonth,
 } from "./finance.js";
 
@@ -497,8 +498,21 @@ describe("XIRR", () => {
     assert.equal(rows[0].firstBuy, "2024-10-24");
     assert.equal(rows[0].lastSell, "2024-10-28");
     assert.equal(rows[0].holdDays, 4);
-    assert.equal(typeof rows[0].xirr, "number");
-    assert.ok(rows[0].xirr > 10);
+    assert.equal(rows[0].xirr, null);
+    close(rows[0].realised / rows[0].spent, 7387.45 / 13527, 1e-4);
+  });
+  it("realised breakdown gives profit and the cost of what was sold", () => {
+    const res = realisedBreakdown([
+      { holding_id: "x", side: "buy", qty: 10, date: "2024-01-01", cost_inr: 1000 },
+      { holding_id: "x", side: "sell", qty: 5, date: "2024-06-01", proceeds_inr: 700 },
+      { holding_id: "y", side: "buy", qty: 1, date: "2024-01-01", cost_inr: 100 },
+      { holding_id: "y", side: "sell", qty: 1, date: "2024-02-01", proceeds_inr: 80 },
+    ]);
+    close(res.soldCost, 600, 0.01);
+    close(res.realised, 180, 0.01);
+    close(res.pct, 0.3, 1e-6);
+    assert.equal(realisedBreakdown([]).pct, null);
+    assert.equal(enrichPortfolio({ trades: [], realised: 50 }).realisedPct, null);
   });
   it("sold summaries report XIRR for holds over a year and for losses", () => {
     const rows = soldPositionSummaries(
@@ -510,7 +524,7 @@ describe("XIRR", () => {
         { holding_id: "win", side: "buy", qty: 1, date: "2024-01-01", cost_inr: 100 },
         { holding_id: "win", side: "sell", qty: 1, date: "2025-01-01", proceeds_inr: 110 },
         { holding_id: "lose", side: "buy", qty: 1, date: "2024-01-01", cost_inr: 100 },
-        { holding_id: "lose", side: "sell", qty: 1, date: "2024-07-01", proceeds_inr: 90 },
+        { holding_id: "lose", side: "sell", qty: 1, date: "2025-07-01", proceeds_inr: 90 },
       ]
     );
     const win = rows.find((r) => r.id === "win");

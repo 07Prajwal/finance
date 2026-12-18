@@ -64,9 +64,11 @@ export function enrichPortfolio(portfolio) {
   i.realised = indianX.reduce((s, h) => s + (Number(h.realised) || 0), 0);
   m.realised = mfX.reduce((s, h) => s + (Number(h.realised) || 0), 0);
   f.realised = foreignX.reduce((s, h) => s + (Number(h.realised) || 0), 0);
-  const realised = trades.length ? money2(realisedFromTrades(trades)) : Number(portfolio.realised) || 0;
+  const breakdown = trades.length ? realisedBreakdown(trades) : null;
+  const realised = breakdown ? breakdown.realised : Number(portfolio.realised) || 0;
+  const realisedPct = breakdown ? breakdown.pct : null;
   total.realised = realised;
-  return { fx, realised, trades, indian: indianX, mf: mfX, foreign: foreignX, i, m, f, total };
+  return { fx, realised, realisedPct, trades, indian: indianX, mf: mfX, foreign: foreignX, i, m, f, total };
 }
 
 function isPositiveNumber(n) {
@@ -349,6 +351,7 @@ export function replayAverageCost(trades) {
   let shares = 0;
   let cost = 0;
   let realised = 0;
+  let soldCost = 0;
   for (const t of rows) {
     const qty = Number(t.qty) || 0;
     if (!(qty > 0)) continue;
@@ -362,13 +365,15 @@ export function replayAverageCost(trades) {
     const proceeds = Number(t.proceeds_inr != null ? t.proceeds_inr : qty * Number(t.price));
     const costRemoved = shares > 0 ? cost * (qty / shares) : 0;
     realised += (Number.isFinite(proceeds) ? proceeds : 0) - costRemoved;
+    soldCost += costRemoved;
     shares = Math.max(0, shares - qty);
     cost = Math.max(0, cost - costRemoved);
   }
-  return { realised: money2(realised), shares, cost };
+  return { realised: money2(realised), shares, cost, soldCost: money2(soldCost) };
 }
 
-export function realisedFromTrades(trades) {
+/** Realised profit and the cost of the shares that were sold, across every holding. */
+export function realisedBreakdown(trades) {
   const groups = new Map();
   for (const t of trades || []) {
     if (!t.holding_id) continue;
@@ -376,8 +381,21 @@ export function realisedFromTrades(trades) {
     groups.get(t.holding_id).push(t);
   }
   let realised = 0;
-  for (const list of groups.values()) realised += replayAverageCost(list).realised;
-  return money2(realised);
+  let soldCost = 0;
+  for (const list of groups.values()) {
+    const r = replayAverageCost(list);
+    realised += r.realised;
+    soldCost += r.soldCost;
+  }
+  return {
+    realised: money2(realised),
+    soldCost: money2(soldCost),
+    pct: soldCost > 0 ? realised / soldCost : null,
+  };
+}
+
+export function realisedFromTrades(trades) {
+  return realisedBreakdown(trades).realised;
 }
 
 export function soldPositionSummaries(holdings, trades) {
@@ -396,6 +414,7 @@ export function soldPositionSummaries(holdings, trades) {
     const replay = replayAverageCost(rows);
     const buyDates = [...new Set(buys.map((t) => isoDate(t.date)).filter(Boolean))];
     const sellDates = [...new Set(sells.map((t) => isoDate(t.date)).filter(Boolean))];
+    const holdDays = holdingHoldDays({ ...h, shares: 0 }, rows);
     return {
       id: h.id,
       name: h.name,
@@ -412,8 +431,9 @@ export function soldPositionSummaries(holdings, trades) {
       spent,
       got,
       realised: replay.realised,
-      holdDays: holdingHoldDays({ ...h, shares: 0 }, rows),
-      xirr: tradeXirr(rows),
+      holdDays,
+      // Under a year an annualised rate says nothing real (a 4-day 50% gain "annualises" to millions of percent), so leave it null and show the actual return instead.
+      xirr: holdDays >= XIRR_MIN_HOLD_DAYS ? tradeXirr(rows) : null,
       gain: replay.realised,
       cost: spent,
       market: got,
